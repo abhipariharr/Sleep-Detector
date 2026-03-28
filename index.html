@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sleep Detector - Driver Alertness Monitor</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Outfit:wght@300;500;700&display=swap');
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    :root {
+      --bg: #0a0a0f;
+      --surface: #12121a;
+      --border: #1e1e2e;
+      --accent: #00ff88;
+      --warning: #ff4444;
+      --text: #ffffff;
+      --text-dim: #6b7280;
+    }
+
+    body {
+      font-family: 'Outfit', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .header {
+      width: 100%;
+      padding: 1rem 2rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: linear-gradient(180deg, rgba(0,255,136,0.08) 0%, transparent 100%);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .logo-icon {
+      width: 36px;
+      height: 36px;
+      background: var(--accent);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+    }
+
+    .logo-text {
+      font-weight: 700;
+      font-size: 1.25rem;
+      letter-spacing: -0.02em;
+    }
+
+    .status-badge {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.5rem 1rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 100px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.8rem;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      transition: background 0.3s;
+    }
+
+    .status-dot.active {
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+    }
+
+    .status-dot.alarm {
+      background: var(--warning);
+      box-shadow: 0 0 20px var(--warning);
+      animation: pulse 0.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.3); }
+    }
+
+    .main-container {
+      flex: 1;
+      display: flex;
+      width: 100%;
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 1.5rem;
+      gap: 1.5rem;
+    }
+
+    .video-section {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .video-wrapper {
+      flex: 1;
+      position: relative;
+      background: var(--surface);
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      min-height: 400px;
+    }
+
+    #videoElement {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+
+    #canvasOverlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      transform: scaleX(-1);
+      pointer-events: none;
+    }
+
+    .alarm-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(255, 68, 68, 0.3);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      animation: alarmFlash 0.3s ease-in-out infinite alternate;
+      pointer-events: none;
+    }
+
+    .alarm-overlay.active {
+      display: flex;
+    }
+
+    @keyframes alarmFlash {
+      from { opacity: 0.3; }
+      to { opacity: 0.6; }
+    }
+
+    .alarm-text {
+      font-size: 2.5rem;
+      font-weight: 700;
+      color: var(--warning);
+      text-shadow: 0 0 30px var(--warning);
+      letter-spacing: 0.1em;
+    }
+
+    .eye-status-bar {
+      position: absolute;
+      bottom: 1rem;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      padding: 0.75rem 1.5rem;
+      background: rgba(0, 0, 0, 0.7);
+      backdrop-filter: blur(10px);
+      border-radius: 100px;
+      border: 1px solid var(--border);
+    }
+
+    .eye-indicator {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .eye-icon {
+      font-size: 1.5rem;
+    }
+
+    .eye-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.9rem;
+    }
+
+    .eye-label.open { color: var(--accent); }
+    .eye-label.closed { color: var(--warning); }
+
+    .timer-display {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.1rem;
+      min-width: 80px;
+      text-align: center;
+    }
+
+    .timer-display.warning {
+      color: var(--warning);
+      text-shadow: 0 0 10px var(--warning);
+    }
+
+    .controls-section {
+      width: 320px;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .control-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 1.25rem;
+    }
+
+    .control-title {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-dim);
+      margin-bottom: 1rem;
+    }
+
+    .start-btn {
+      width: 100%;
+      padding: 1rem;
+      background: var(--accent);
+      color: var(--bg);
+      border: none;
+      border-radius: 12px;
+      font-family: 'Outfit', sans-serif;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .start-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(0, 255, 136, 0.3);
+    }
+
+    .start-btn.active {
+      background: var(--warning);
+      color: white;
+    }
+
+    .start-btn.active:hover {
+      box-shadow: 0 8px 24px rgba(255, 68, 68, 0.3);
+    }
+
+    .slider-group {
+      margin-bottom: 1rem;
+    }
+
+    .slider-group:last-child {
+      margin-bottom: 0;
+    }
+
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.5rem;
+    }
+
+    .slider-label {
+      font-size: 0.9rem;
+    }
+
+    .slider-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85rem;
+      color: var(--accent);
+    }
+
+    input[type="range"] {
+      width: 100%;
+      height: 6px;
+      background: var(--border);
+      border-radius: 3px;
+      outline: none;
+      -webkit-appearance: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 18px;
+      height: 18px;
+      background: var(--accent);
+      border-radius: 50%;
+      cursor: pointer;
+      transition: transform 0.2s;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.2);
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+    }
+
+    .stat-item {
+      background: rgba(0, 255, 136, 0.05);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.75rem;
+      text-align: center;
+    }
+
+    .stat-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .stat-label {
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      margin-top: 0.25rem;
+    }
+
+    .camera-select {
+      width: 100%;
+      padding: 0.75rem 1rem;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-family: 'Outfit', sans-serif;
+      font-size: 0.9rem;
+      cursor: pointer;
+      outline: none;
+    }
+
+    .camera-select:focus {
+      border-color: var(--accent);
+    }
+
+    .permission-message {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1rem;
+      height: 100%;
+      text-align: center;
+      padding: 2rem;
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+    }
+
+    .permission-message.show {
+      display: flex;
+    }
+
+    .permission-icon {
+      font-size: 4rem;
+    }
+
+    .permission-text {
+      color: var(--text-dim);
+      max-width: 300px;
+      line-height: 1.6;
+    }
+
+    @media (max-width: 900px) {
+      .main-container {
+        flex-direction: column;
+      }
+      .controls-section {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="logo">
+      <div class="logo-icon">👁</div>
+      <span class="logo-text">Sleep Detector</span>
+    </div>
+    <div class="status-badge">
+      <div class="status-dot" id="statusDot"></div>
+      <span id="statusText">Standby</span>
+    </div>
+  </header>
+
+  <main class="main-container">
+    <section class="video-section">
+      <div class="video-wrapper">
+        <video id="videoElement" autoplay playsinline></video>
+        <canvas id="canvasOverlay"></canvas>
+        <div class="alarm-overlay" id="alarmOverlay">
+          <div class="alarm-text">DROWSINESS DETECTED!</div>
+        </div>
+        <div class="eye-status-bar">
+          <div class="eye-indicator">
+            <span class="eye-icon" id="eyeIcon">👀️</span>
+            <span class="eye-label" id="eyeLabel">Waiting</span>
+          </div>
+          <div class="timer-display" id="timerDisplay">0.0s</div>
+        </div>
+        <div class="permission-message" id="permissionMessage">
+          <div class="permission-icon">📷</div>
+          <p class="permission-text">Please allow camera access to start monitoring your alertness</p>
+        </div>
+      </div>
+    </section>
+
+    <aside class="controls-section">
+      <div class="control-card">
+        <div class="control-title">Camera</div>
+        <select class="camera-select" id="cameraSelect">
+          <option value="">Select camera...</option>
+        </select>
+      </div>
+
+      <div class="control-card">
+        <button class="start-btn" id="startBtn">Start Monitoring</button>
+      </div>
+
+      <div class="control-card">
+        <div class="control-title">Settings</div>
+        <div class="slider-group">
+          <div class="slider-header">
+            <span class="slider-label">Sensitivity</span>
+            <span class="slider-value" id="sensitivityValue">0.21</span>
+          </div>
+          <input type="range" id="sensitivitySlider" min="0.15" max="0.30" step="0.01" value="0.21">
+        </div>
+        <div class="slider-group">
+          <div class="slider-header">
+            <span class="slider-label">Alarm Delay</span>
+            <span class="slider-value" id="delayValue">3.0s</span>
+          </div>
+          <input type="range" id="delaySlider" min="2" max="6" step="0.5" value="3">
+        </div>
+        <div class="slider-group">
+          <div class="slider-header">
+            <span class="slider-label">Volume</span>
+            <span class="slider-value" id="volumeValue">80%</span>
+          </div>
+          <input type="range" id="volumeSlider" min="20" max="100" step="5" value="80">
+        </div>
+        <div class="slider-group">
+          <div class="slider-header">
+            <span class="slider-label">Custom Alarm</span>
+            <span class="slider-value" id="audioFileName">None</span>
+          </div>
+          <input type="file" id="audioFileInput" accept="audio/*" style="display:none">
+          <button class="audio-btn" id="loadAudioBtn" style="width:100%;padding:0.5rem;background:var(--border);color:var(--text);border:1px solid var(--border);border-radius:8px;cursor:pointer;font-family:'Outfit',sans-serif;font-size:0.85rem;">Choose Audio File</button>
+        </div>
+      </div>
+
+      <div class="control-card">
+        <div class="control-title">Statistics</div>
+        <div class="stats-grid">
+          <div class="stat-item">
+            <div class="stat-value" id="statEAR">--</div>
+            <div class="stat-label">Eye Ratio</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value" id="statAlarms">0</div>
+            <div class="stat-label">Alarms</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value" id="statTime">0:00</div>
+            <div class="stat-label">Runtime</div>
+          </div>
+          <div class="stat-item">
+            <div class="stat-value" id="statFPS">0</div>
+            <div class="stat-label">FPS</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module">
+    // DOM Elements
+    const video = document.getElementById('videoElement');
+    const canvas = document.getElementById('canvasOverlay');
+    const ctx = canvas.getContext('2d');
+    const alarmOverlay = document.getElementById('alarmOverlay');
+    const startBtn = document.getElementById('startBtn');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const eyeIcon = document.getElementById('eyeIcon');
+    const eyeLabel = document.getElementById('eyeLabel');
+    const timerDisplay = document.getElementById('timerDisplay');
+    const cameraSelect = document.getElementById('cameraSelect');
+    const permissionMessage = document.getElementById('permissionMessage');
+
+    // Sliders
+    const sensitivitySlider = document.getElementById('sensitivitySlider');
+    const sensitivityValue = document.getElementById('sensitivityValue');
+    const delaySlider = document.getElementById('delaySlider');
+    const delayValue = document.getElementById('delayValue');
+    const volumeSlider = document.getElementById('volumeSlider');
+    const volumeValue = document.getElementById('volumeValue');
+    const audioFileInput = document.getElementById('audioFileInput');
+    const loadAudioBtn = document.getElementById('loadAudioBtn');
+    const audioFileNameDisplay = document.getElementById('audioFileName');
+
+    // Stats
+    const statEAR = document.getElementById('statEAR');
+    const statAlarms = document.getElementById('statAlarms');
+    const statTime = document.getElementById('statTime');
+    const statFPS = document.getElementById('statFPS');
+
+    // State
+    let isRunning = false;
+    let earThreshold = 0.21;
+    let alarmDelay = 3.0;
+    let volume = 0.8;
+    let alarmCount = 0;
+    let startTime = null;
+    let alarmTriggered = false;
+    let eyesClosedStartTime = null;
+    let lastFrameTime = performance.now();
+    let frameCount = 0;
+    let currentFPS = 0;
+
+    // Audio Context
+    let audioContext = null;
+    let alarmOscillators = [];
+    let customAudio = null;
+    let audioFileName = 'Default';
+    let useCustomAudio = true;
+
+    // MediaPipe
+    let faceMesh = null;
+
+    // Initialize MediaPipe Face Mesh (provides 468 landmarks for accurate eye tracking)
+    async function initMediaPipe() {
+      const { FaceLandmarker, FilesetResolver } = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/vision_bundle.mjs');
+
+      const vision = await FilesetResolver.forVisionTasks(
+        'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm'
+      );
+
+      faceMesh = await FaceLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+          delegate: 'GPU'
+        },
+        runningMode: 'VIDEO',
+        numFaces: 1,
+        minFaceDetectionConfidence: 0.5,
+        minFacePresenceConfidence: 0.5,
+        minTrackingConfidence: 0.5
+      });
+    }
+
+    // Get available cameras
+    async function getCameras() {
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videoDevices = devices.filter(d => d.kind === 'videoinput');
+        cameraSelect.innerHTML = '<option value="">Select camera...</option>';
+        videoDevices.forEach((device, i) => {
+          const option = document.createElement('option');
+          option.value = device.deviceId;
+          option.textContent = device.label || `Camera ${i + 1}`;
+          cameraSelect.appendChild(option);
+        });
+      } catch (err) {
+        console.error('Error getting cameras:', err);
+      }
+    }
+
+    // Start video stream
+    async function startCamera(deviceId = null) {
+      try {
+        // First, get permission with any camera to populate the device list
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false
+        });
+
+        video.srcObject = stream;
+
+        // Wait for video dimensions to be available
+        await new Promise(resolve => {
+          if (video.videoWidth > 0 && video.videoHeight > 0) {
+            resolve();
+          } else {
+            video.onloadedmetadata = () => {
+              video.play();
+              resolve();
+            };
+          }
+        });
+
+        // Set canvas size
+        canvas.width = video.videoWidth || 640;
+        canvas.height = video.videoHeight || 480;
+
+        // Now get updated camera list with labels
+        await getCameras();
+        permissionMessage.classList.remove('show');
+
+        return true;
+      } catch (err) {
+        console.error('Camera error:', err);
+        permissionMessage.classList.add('show');
+        return false;
+      }
+    }
+
+    // Calculate EAR (Eye Aspect Ratio)
+    function calculateEAR(landmarks, eyeIndices) {
+      const points = eyeIndices.map(i => landmarks[i]);
+      return computeSingleEyeEAR(points);
+    }
+
+    function computeSingleEyeEAR(eyePoints) {
+      // Vertical distances
+      const v1 = distance(eyePoints[1], eyePoints[5]);
+      const v2 = distance(eyePoints[2], eyePoints[4]);
+      // Horizontal distance
+      const h = distance(eyePoints[0], eyePoints[3]);
+      if (h === 0) return 1;
+      return (v1 + v2) / (2.0 * h);
+    }
+
+    function distance(p1, p2) {
+      return Math.sqrt((p1.x - p2.x) ** 2 + (p1.y - p2.y) ** 2);
+    }
+
+    // Eye landmark indices for MediaPipe face mesh
+    const LEFT_EYE = [33, 160, 158, 133, 153, 144];
+    const RIGHT_EYE = [362, 385, 387, 263, 373, 380];
+
+    // Process frame
+    function processFrame(timestamp) {
+      if (!isRunning) return;
+
+      // FPS calculation
+      frameCount++;
+      if (timestamp - lastFrameTime >= 1000) {
+        currentFPS = frameCount;
+        frameCount = 0;
+        lastFrameTime = timestamp;
+        statFPS.textContent = currentFPS;
+      }
+
+      // Detect face landmarks
+      const results = faceMesh.detectForVideo(video, timestamp);
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      let currentEAR = 0;
+      let faceDetected = false;
+
+      if (results.faceLandmarks.length > 0) {
+        faceDetected = true;
+        const landmarks = results.faceLandmarks[0];
+
+        // Calculate EAR for both eyes (FaceMesh uses normalized coords 0-1)
+        const leftEAR = calculateEAR(landmarks, LEFT_EYE);
+        const rightEAR = calculateEAR(landmarks, RIGHT_EYE);
+        currentEAR = (leftEAR + rightEAR) / 2;
+
+        // Draw eye points (convert normalized to canvas coords)
+        ctx.fillStyle = '#00ff88';
+        [...LEFT_EYE, ...RIGHT_EYE].forEach(i => {
+          const p = landmarks[i];
+          ctx.beginPath();
+          ctx.arc(p.x * canvas.width, p.y * canvas.height, 3, 0, 2 * Math.PI);
+          ctx.fill();
+        });
+
+        // Draw simple face oval
+        ctx.strokeStyle = '#00ff8844';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(
+          landmarks[1].x * canvas.width,
+          landmarks[1].y * canvas.height,
+          Math.abs(landmarks[234].x - landmarks[454].x) * canvas.width * 0.5,
+          Math.abs(landmarks[10].y - landmarks[152].y) * canvas.height * 0.6,
+          0, 0, 2 * Math.PI
+        );
+        ctx.stroke();
+      }
+
+      statEAR.textContent = currentEAR.toFixed(3);
+
+      // Eye state logic
+      const eyesClosed = currentEAR < earThreshold && currentEAR > 0;
+
+      if (eyesClosed && faceDetected) {
+        if (eyesClosedStartTime === null) {
+          eyesClosedStartTime = timestamp;
+        }
+
+        const closedDuration = (timestamp - eyesClosedStartTime) / 1000;
+        timerDisplay.textContent = closedDuration.toFixed(1) + 's';
+        timerDisplay.classList.add('warning');
+
+        eyeIcon.textContent = '😪';
+        eyeLabel.textContent = 'CLOSED';
+        eyeLabel.className = 'eye-label closed';
+
+        // Check if alarm should trigger
+        if (closedDuration >= alarmDelay && !alarmTriggered) {
+          triggerAlarm();
+        }
+      } else {
+        if (alarmTriggered && eyesClosedStartTime !== null) {
+          const closedDuration = (timestamp - eyesClosedStartTime) / 1000;
+          if (closedDuration >= 1.0) {
+            stopAlarm();
+          }
+        } else {
+          stopAlarm();
+        }
+
+        eyesClosedStartTime = null;
+        timerDisplay.textContent = '0.0s';
+        timerDisplay.classList.remove('warning');
+        eyeIcon.textContent = '👀️';
+        eyeLabel.textContent = 'OPEN';
+        eyeLabel.className = 'eye-label open';
+      }
+
+      requestAnimationFrame(processFrame);
+    }
+
+    // Alarm functions
+    function triggerAlarm() {
+      alarmTriggered = true;
+      alarmCount++;
+      statAlarms.textContent = alarmCount;
+
+      alarmOverlay.classList.add('active');
+      statusDot.classList.remove('active');
+      statusDot.classList.add('alarm');
+      statusText.textContent = 'ALARM!';
+      startBtn.textContent = 'Stop Alarm';
+
+      playAlarmSound();
+    }
+
+    function stopAlarm() {
+      alarmTriggered = false;
+      alarmOverlay.classList.remove('active');
+      statusDot.classList.remove('alarm');
+      statusDot.classList.add('active');
+      statusText.textContent = 'Monitoring';
+      startBtn.textContent = 'Stop Monitoring';
+
+      stopAlarmSound();
+    }
+
+    function playAlarmSound() {
+      if (useCustomAudio && customAudio) {
+        customAudio.volume = volume;
+        customAudio.loop = true;
+        customAudio.currentTime = 0;
+        customAudio.play().catch(e => console.error('Audio play error:', e));
+        return;
+      }
+
+      if (!audioContext) {
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      }
+
+      const osc1 = audioContext.createOscillator();
+      const osc2 = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+
+      osc1.type = 'square';
+      osc1.frequency.value = 800;
+      osc2.type = 'square';
+      osc2.frequency.value = 1000;
+
+      gain.gain.value = volume * 0.3;
+
+      osc1.connect(gain);
+      osc2.connect(gain);
+      gain.connect(audioContext.destination);
+
+      osc1.start();
+      osc2.start();
+
+      alarmOscillators = [{ osc: osc1, gain }, { osc: osc2, gain }];
+
+      // Pulsing effect
+      const lfo = audioContext.createOscillator();
+      const lfoGain = audioContext.createGain();
+      lfo.frequency.value = 4;
+      lfoGain.gain.value = volume * 0.15;
+      lfo.connect(lfoGain);
+      lfoGain.connect(gain.gain);
+      lfo.start();
+
+      alarmOscillators.push({ osc: lfo, gain: lfoGain });
+    }
+
+    function stopAlarmSound() {
+      if (useCustomAudio && customAudio) {
+        customAudio.pause();
+        customAudio.currentTime = 0;
+        return;
+      }
+
+      alarmOscillators.forEach(({ osc, gain }) => {
+        try {
+          gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.1);
+          setTimeout(() => osc.stop(), 100);
+        } catch (e) {}
+      });
+      alarmOscillators = [];
+    }
+
+    // Update stats
+    function updateStats() {
+      if (isRunning && startTime) {
+        const elapsed = Math.floor((Date.now() - startTime) / 1000);
+        const mins = Math.floor(elapsed / 60);
+        const secs = elapsed % 60;
+        statTime.textContent = `${mins}:${secs.toString().padStart(2, '0')}`;
+      }
+      requestAnimationFrame(updateStats);
+    }
+
+    // Event Listeners
+    startBtn.addEventListener('click', async () => {
+      if (!isRunning) {
+        const success = await startCamera(cameraSelect.value || null);
+        if (!success) return;
+
+        if (!faceMesh) {
+          await initMediaPipe();
+        }
+
+        isRunning = true;
+        startTime = Date.now();
+        startBtn.classList.add('active');
+        statusDot.classList.add('active');
+        statusText.textContent = 'Monitoring';
+        startBtn.textContent = 'Stop Monitoring';
+
+        requestAnimationFrame(processFrame);
+        updateStats();
+      } else {
+        isRunning = false;
+        stopAlarm();
+        startBtn.classList.remove('active');
+        statusDot.classList.remove('active');
+        statusText.textContent = 'Standby';
+        startBtn.textContent = 'Start Monitoring';
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+    });
+
+    cameraSelect.addEventListener('change', async () => {
+      if (isRunning) {
+        const wasRunning = isRunning;
+        isRunning = false;
+        stopAlarm();
+        await startCamera(cameraSelect.value || null);
+        if (wasRunning) {
+          isRunning = true;
+          requestAnimationFrame(processFrame);
+        }
+      }
+    });
+
+    sensitivitySlider.addEventListener('input', () => {
+      earThreshold = parseFloat(sensitivitySlider.value);
+      sensitivityValue.textContent = earThreshold.toFixed(2);
+    });
+
+    delaySlider.addEventListener('input', () => {
+      alarmDelay = parseFloat(delaySlider.value);
+      delayValue.textContent = alarmDelay.toFixed(1) + 's';
+    });
+
+    volumeSlider.addEventListener('input', () => {
+      volume = parseInt(volumeSlider.value) / 100;
+      volumeValue.textContent = volumeSlider.value + '%';
+    });
+
+    loadAudioBtn.addEventListener('click', () => {
+      audioFileInput.click();
+    });
+
+    audioFileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        const url = URL.createObjectURL(file);
+        if (customAudio) {
+          customAudio.src = url;
+        } else {
+          customAudio = new Audio(url);
+        }
+        audioFileName = file.name.length > 15 ? file.name.substring(0, 12) + '...' : file.name;
+        audioFileNameDisplay.textContent = audioFileName;
+        useCustomAudio = true;
+      }
+    });
+
+    // Initialize
+    getCameras();
+
+    // Pre-load the alarm audio file
+    customAudio = new Audio('uth.mp3');
+    audioFileName = 'uth.mp3';
+    audioFileNameDisplay.textContent = audioFileName;
+    useCustomAudio = true;
+  </script>
+</body>
+</html>
